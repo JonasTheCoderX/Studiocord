@@ -1,5 +1,6 @@
 """Everything that differs between Windows and Linux (Vinegar) lives here."""
 
+import functools
 import glob
 import os
 import sys
@@ -156,7 +157,14 @@ def _studio_linux():
     return starts
 
 
-def _studio_windows():
+@functools.lru_cache(maxsize=None)
+def _toolhelp():
+    """(kernel32, PROCESSENTRY32W) for listing processes, set up once.
+
+    Must stay cached: ctypes.POINTER() remembers every type it is given for as long as
+    the program runs, so defining the structure anew on each scan (every 2 s) leaks
+    several KB each time, which adds up to hundreds of MB per day.
+    """
     import ctypes
     from ctypes import wintypes
 
@@ -177,6 +185,14 @@ def _studio_windows():
     k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
     k32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
     k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    return k32, PROCESSENTRY32W
+
+
+def _studio_windows():
+    import ctypes
+    from ctypes import wintypes
+
+    k32, PROCESSENTRY32W = _toolhelp()
 
     TH32CS_SNAPPROCESS = 0x2
     PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
